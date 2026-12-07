@@ -20,7 +20,7 @@ rather than on returns. That limitation is stated in the dashboard.
 
 from .sources.common import clamp, median, percentile_ranks
 
-MODEL_VERSION = "2.0"
+MODEL_VERSION = "2.1"
 
 # Industrial electricity price, cents/kWh, EIA state profiles (2024 average).
 # Data-centre siting is power-cost driven, so this is a first-order input.
@@ -282,9 +282,10 @@ def derive_features(m):
     for cls, spec in ASSET_CLASSES.items():
         if not spec["supply"]:
             continue
-        added = sum(m.get(p) or 0 for p in spec["supply"])
-        if not added:
+        values = [m.get(p) for p in spec["supply"]]
+        if any(v is None for v in values):
             continue
+        added = sum(values)
         stock_share = m.get(spec["stock"]) if spec["stock"] else None
         if stock_share and units:
             existing = max(units * stock_share, 250.0)
@@ -365,12 +366,12 @@ def score_all(metros):
 
             # ---- supply: penalise (or, for land, reward) new construction.
             sw = spec.get("supplyWeight", 0.0)
-            if sw and f"supply_{cls}" in pct:
+            if sw and m["_f"].get(f"supply_{cls}") is not None:
                 s_rank = rank(m, f"supply_{cls}")
                 terms.append((s_rank if spec["supplySign"] > 0 else 100.0 - s_rank, sw))
 
             # ---- yield and affordability.
-            if spec.get("yieldWeight"):
+            if spec.get("yieldWeight") and m["_f"].get("rentYield") is not None:
                 terms.append((rank(m, "rentYield"), spec["yieldWeight"]))
             if spec.get("affordWeight"):
                 afford = 100.0 - rank(m, "pti") if "pti" in pct and m["_f"].get("pti") is not None \
@@ -402,6 +403,8 @@ def score_all(metros):
                 "supply": round(rank(m, f"supply_{cls}"), 1) if f"supply_{cls}" in pct
                           and m["_f"].get(f"supply_{cls}") is not None else None,
                 "drivers": present,
+                "demandCoverage": round(den, 3),
+                "driversTotal": len(spec["demand"]),
             }
         m["assetScoresRaw"] = scores
         m["assetDetail"] = detail

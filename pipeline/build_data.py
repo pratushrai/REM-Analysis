@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from pipeline.evaluate import evaluate
 from pipeline import model  # noqa: E402
 from pipeline.sources import development, econ, market, policy  # noqa: E402
 from pipeline.sources.common import (CbsaIndex, SourceError, cagr, fetch,  # noqa: E402
@@ -428,7 +429,7 @@ def main():
         if sectors:
             trimmed = {}
             for name, rec in sectors.items():
-                keep = {k: r(rec[k]) for k in ("g1", "g3a") if rec.get(k) is not None}
+                keep = {k: r(rec[k]) for k in ("g1", "g3a", "estabs", "wage") if rec.get(k) is not None}
                 if keep:
                     trimmed[name] = keep
             if trimmed:
@@ -466,6 +467,7 @@ def main():
         "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "refreshCadence": "daily",
         "model": model.model_meta(),
+        "evaluation": evaluate(metros),
         "sources": run.status,
         "coverage": coverage,
         "national": {k: r(v, 5) for k, v in nat.items() if v is not None},

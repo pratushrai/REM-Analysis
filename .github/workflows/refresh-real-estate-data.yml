@@ -30,6 +30,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Test model and evaluation
+        run: python -m unittest discover -s tests
+
       - name: Build market data (stdlib only, no dependencies)
         env:
           # All optional. Each missing key disables exactly one source and is
@@ -48,7 +51,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/market-data.json
+          git add data/market-data.json data/last-good.json
           if git diff --cached --quiet; then
             echo "data unchanged, nothing to commit"
             exit 0

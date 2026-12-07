@@ -3,7 +3,7 @@
 A self-refreshing dashboard that scores every US metro on growth, affordability
 and eleven separate **asset classes**, to surface where capital is most
 effectively deployed. Live page:
-`https://pratushrai.github.io/marketpredictionmodel/`
+`https://rem.basic-bread-9945.chatgpt.site`
 
 ## What it answers
 
@@ -123,3 +123,61 @@ on demand fundamentals rather than returns — a ranking of market conditions,
 not a yield estimate. Metro-level indexes hide neighborhood variation, ACS
 figures are 5-year survey estimates, and QCEW publishes with roughly a
 nine-month lag. Research tool, not investment advice.
+
+
+## Model audit and validation (December 2026)
+
+The December 3 snapshot covers 894 metros. Income and hazard coverage are both
+zero, FHFA covers 365 metros, and the QCEW vintage is 2024. Daily retrieval does
+not mean daily observations. Home-price rank is not income affordability;
+ZORI / ZHVI is a gross cross-index proxy, not a cap rate or property net yield.
+Sector 72 combines accommodation and food services; it is not hotel occupancy.
+Commercial scores are relative screening scores, not return forecasts.
+
+Version 2.1 fixes observed zero permits being treated as missing and omits
+unobserved supply/yield terms instead of assigning a median. Asset details
+now include demand-weight coverage. The refresh retains last-good data and
+sector establishment/wage fields so fallback runs preserve available inputs.
+
+`python -m unittest discover -s tests` checks the scorer and temporal evaluation.
+`pipeline/evaluate.py` evaluates four price-only baselines using exact calendar
+lags and expanding training windows. Fitted coefficients only use outcomes
+that have matured by the prediction date. The current snapshot provides 19
+evaluation origins and 11,508 metro-origin outcomes. MAE (percentage points):
+no change 3.672; prior-year momentum 3.597; existing price component 2.767;
+fitted momentum shrinkage 3.074. The fitted challenger does not improve on the
+existing price component, so it is not promoted to production.
+
+These use revised historical ZHVI and overlapping 12-month targets. They are
+not independent samples, a full-model backtest, or proof of live accuracy.
+Historical fundamentals and publication-time vintages are not stored. No
+prediction interval is claimed. The headline heuristic weights are unchanged.
+
+Priority improvements:
+
+1. Enable Census income, tenure and structure counts; restore hazard coverage
+   from an authorized downloadable source. Track observation and release dates
+   for each input, with missingness and freshness per metro.
+2. Archive monthly input vintages and realized 12-month outcomes. Use expanding
+   date splits, ensure training labels end before test origins, and reserve
+   recent dates plus held-out metro groups. Report MAE, RMSE, bias, rank
+   correlation and interval coverage by region and market regime.
+3. Compare regularized regression and tree models with simple baselines using
+   mortgage rates, inventory change, days to pending, rent growth and lagged
+   permit-to-stock ratios. Fit preprocessing only on training data. Promote
+   a model only after consistent out-of-time gains, not in-sample fit.
+4. Add actual vacancy, completions and absorption for commercial classes;
+   power availability and interconnection queues for data centers. Permits
+   are authorizations, not completions. Replace subjective policy assumptions
+   with auditable measurements or report sensitivity to their weights.
+
+Method references: [time-ordered validation](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit),
+[ZHVI methodology](https://www.zillow.com/research/zhvi-methodology/), and
+[Census construction definitions](https://www.census.gov/construction/soc/definitions.html).
+
+## Hosting
+
+The public Site reads the latest JSON from this repository every 15 minutes,
+with a bundled snapshot if GitHub cannot be reached. A stale-build warning
+appears after two days. Dashboard source changes require a Site redeployment;
+daily data updates do not. The old GitHub Pages address is not managed here.

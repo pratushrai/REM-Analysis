@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>US Real Estate Capital Allocation Dashboard</title>
+<title>REM · Real Estate Markets</title>
 <meta name="description" content="Metro-level growth, affordability and per-asset-class scores for US real estate, built from Zillow, FHFA, Census, BLS, FEMA and regional permit data and refreshed daily.">
 <style>
 :root {
-  --surface-1: #fcfcfb; --page: #f9f9f7;
+  --surface-1: #ffffff; --page: #f1f5f9;
   --text-1: #0b0b0b; --text-2: #52514e; --muted: #898781;
   --grid: #e1e0d9; --baseline: #c3c2b7; --border: rgba(11,11,11,0.10);
   --series-1: #2a78d6; --deemph: #c3c2b7;
@@ -37,7 +37,7 @@
 }
 * { box-sizing: border-box; margin: 0; }
 body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  background: var(--page); color: var(--text-1); font-size: 14px; line-height: 1.45; }
+  background: var(--page); color: var(--text-1); font-size: 16px; line-height: 1.5; }
 a { color: var(--series-1); }
 .wrap { max-width: 1320px; margin: 0 auto; padding: 20px 20px 48px; }
 header.top { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; padding: 6px 0 14px; }
@@ -154,12 +154,21 @@ footer { margin-top: 26px; color: var(--muted); font-size: 12px; }
 .map-hint { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
 .bar-hit:focus { outline: none; }
 .bar-hit:focus .bar-fill { stroke: var(--text-1); stroke-width: 1px; }
+
+.card .sub, .lens-note, .filters label, .chip, .tile .label, .tile .delta, .top-meta, button.ghost {font-size:14px}
+.filters input[type="search"], .filters select {font-size:16px; min-height:40px}
+.evidence {border-left:4px solid var(--series-1)}
+.evidence p {color:var(--text-2);margin:8px 0;font-size:14px}
+.evidence table {width:100%;font-size:14px}
+.evidence th,.evidence td {padding:8px;text-align:left;border-bottom:1px solid var(--border)}
+.evidence details {margin-top:14px}
+button:focus-visible,input:focus-visible,select:focus-visible {outline:3px solid var(--series-1);outline-offset:3px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="top">
-    <h1>US Real Estate Capital Allocation Dashboard</h1>
+    <h1>REM <span style="font-weight:400;color:var(--text-2)">/ Real Estate Markets</span></h1>
     <div class="top-meta">
       <span id="live-state"><span class="pulse"></span><span id="live-text">loading…</span></span>
       <span id="refresh-count" title="The page re-checks for a fresh model run every 15 minutes; the model is recomputed daily."></span>
@@ -174,6 +183,7 @@ footer { margin-top: 26px; color: var(--muted); font-size: 12px; }
   </div>
 
   <div class="cards" id="dash" style="display:none;">
+    <section class="card evidence" id="evidence" aria-label="Data quality and model evaluation"></section>
     <section class="kpis" id="kpis" aria-label="National headline figures"></section>
 
     <section class="lens" aria-label="Asset class selector">
@@ -254,7 +264,7 @@ footer { margin-top: 26px; color: var(--muted); font-size: 12px; }
       <section class="card">
         <div class="card-head">
           <div><h2 id="scatter-title">Growth vs. affordability</h2>
-            <div class="sub" id="scatter-sub">Upper-left is the sweet spot — cheap relative to income, forecast to appreciate</div></div>
+            <div class="sub" id="scatter-sub">Compare price / income where available with the unvalidated appreciation estimate</div></div>
         </div>
         <div id="scatter-box"></div>
         <div class="legend" id="scatter-legend"></div>
@@ -291,7 +301,7 @@ footer { margin-top: 26px; color: var(--muted); font-size: 12px; }
   </div>
 
   <footer>
-    Static dashboard on GitHub Pages · pipeline runs on GitHub Actions · sources include Zillow Research,
+    REM market research dashboard · pipeline runs on GitHub Actions · sources include Zillow Research,
     FHFA, US Census (ACS, population estimates, building permits, gazetteer), BLS QCEW, BEA, HUD, FEMA
     and regional permit portals. Research tool, not investment advice.
   </footer>
@@ -397,15 +407,26 @@ async function loadData(initial) {
   const dash = $("dash");
   if (!initial) dash.classList.add("loading-dim");
   try {
-    const r = await fetch("data/market-data.json?v=" + Date.now(), { cache: "no-store" });
+    let r;
+    // The published Site keeps receiving daily GitHub data without a redeploy.
+    try {
+      r = await fetch("https://raw.githubusercontent.com/pratushrai/REM-Analysis/main/data/market-data.json?v=" + Date.now(), {cache:"no-store", signal:AbortSignal.timeout(10000)});
+      if (!r.ok) throw new Error("Upstream unavailable");
+    } catch (_) { r = await fetch("data/market-data.json?v=" + Date.now(), {cache:"no-store"}); }
     if (!r.ok) throw new Error("HTTP " + r.status);
-    const j = await r.json();
-    const isNew = !S.data || j.generatedAt !== S.data.generatedAt;
+    let j = await r.json();
+    // Do not replace corrected scores with an older pipeline version.
+    if (Number(j.model?.version || 0) < 2.1) {
+      const bundled = await fetch("data/market-data.json", {cache:"no-store"});
+      if (!bundled.ok) throw new Error("Bundled data unavailable");
+      j = await bundled.json();
+    }
+    const isNew = !S.data || (j.generatedAt + (j.revisedAt || "")) !== (S.data.generatedAt + (S.data.revisedAt || ""));
     S.data = j;
     $("first-run").style.display = "none";
     dash.style.display = "grid";
     if (isNew) {
-      buildStateFilter(); buildAssetChips(); renderAll();
+      buildStateFilter(); buildAssetChips(); renderAll(); renderEvidence();
       if (!initial) { dash.classList.add("updated-flash"); setTimeout(() => dash.classList.remove("updated-flash"), 1700); }
     }
     setLive(true);
@@ -579,9 +600,9 @@ function renderKPIs() {
   const n = S.data.national, c = S.data.coverage;
   $("kpis").replaceChildren(
     tile("National median metro home value", fmtMoney(n.zhvi), deltaSpan(n.g1, "past 12 mo"), nationalSeries()),
-    tile("Median forecast, next 12 mo", fmtPct(n.predMedian), [noteSpan("across " + c.metros + " metros")]),
+    tile("12-month heuristic estimate", fmtPct(n.predMedian), [noteSpan("Not yet validated on historical outcomes")]),
     tile("Median job growth", fmtPct(n.empGrowth),
-         [noteSpan(c.withEmployment ? c.withEmployment + " metros with BLS data" : "BLS data unavailable this run")]),
+         [noteSpan(c.withEmployment ? c.withEmployment + " metros · BLS vintage " + (S.data.sources.qcew.year || "unknown") : "BLS data unavailable this run")]),
     tile("Metros growing 2%+ a year", fmtInt(c.highGrowth2pct),
          [noteSpan("of " + (c.withPopulation || c.metros) + " with population data")])
   );
@@ -686,7 +707,7 @@ function renderScatter() {
   $("scatter-title").textContent = overall ? "Growth vs. affordability"
     : activeClass().label + " — score vs. affordability";
   $("scatter-sub").textContent = overall
-    ? "Upper-left is the sweet spot — cheap relative to income, forecast to appreciate"
+    ? "Compare price / income where available with the unvalidated appreciation estimate"
     : "Upper-left is the sweet spot — cheap relative to income, strong for this asset class";
   const withPti = filtered().filter(m => m.pti != null && scoreOf(m) != null);
   const usePti = withPti.length >= 10;
@@ -830,11 +851,13 @@ function renderDetail() {
   }
   $("detail-name").textContent = m.name;
   const rk = rankOf(m);
-  $("detail-sub").textContent = (rk ? "#" + rk + " of " + S.data.metros.length + " for " + activeClass().label.toLowerCase()
+  $("detail-sub").textContent = (rk ? "#" + rk + " of " + ((S.data.coverage.assetCoverage || {})[S.asset] || S.data.metros.length) + " for " + activeClass().label.toLowerCase()
       : "Buy & hold rank #" + (S.data.metros.indexOf(m)+1) + " of " + S.data.metros.length)
     + " · data as of " + (m.asof || "—");
   body.replaceChildren();
 
+  const detail = (m.assetDetail || {})[S.asset];
+  if (detail && detail.demandCoverage != null) para(body, "Demand input coverage: " + Math.round(detail.demandCoverage*100) + "% of intended weight (" + detail.drivers + "/" + detail.driversTotal + " drivers). Coverage is not prediction confidence.");
   const badges = document.createElement("div"); badges.className = "badges";
   const add = t => { const b = document.createElement("span"); b.className = "badge"; b.textContent = t; badges.appendChild(b); };
   if (m.highGrowth) add("Population growing 2%+/yr");
@@ -1045,6 +1068,30 @@ $("tbl-toggle").addEventListener("click", () => { S.showAllRows = !S.showAllRows
 
 function para(box, txt) { const p = document.createElement("p"); p.textContent = txt; box.appendChild(p); }
 function head3(box, txt) { const h = document.createElement("h3"); h.textContent = txt; box.appendChild(h); }
+function renderEvidence() {
+  const d=S.data, c=d.coverage, box=$("evidence"); box.replaceChildren();
+  head3(box, "Know the evidence behind the ranking");
+  para(box, "Research scores, not expected investment returns. The 12-month estimate uses hand-set weights; full-model accuracy has not been measured.");
+  const age=Math.floor((Date.now()-new Date(d.generatedAt))/86400000);
+  para(box, "Data build: " + new Date(d.generatedAt).toLocaleDateString() + (age>2 ? " · Warning: snapshot is " + age + " days old." : "") + " Income: " + c.withIncome + "/" + c.metros + " metros · Hazard: " + c.withHazard + "/" + c.metros + " · FHFA: " + c.withFhfa + "/" + c.metros + ".");
+  if(c.withIncome < c.metros) para(box, "Without household income, affordability falls back to home-price rank. A lower price does not establish affordability for local residents. Missing hazard data does not mean low hazard risk.");
+  const details=document.createElement("details"), summary=document.createElement("summary");
+  summary.textContent="Historical benchmarks & improvement priorities"; details.appendChild(summary);
+  const ev=d.evaluation;
+  if(ev && ev.metrics && ev.metrics.length) {
+    para(details, "12-month home-value change · " + ev.folds.length + " rolling evaluation dates · errors in percentage points (lower is better). These are price-only benchmarks, not validation of the headline forecast.");
+    const table=document.createElement("table");
+    const tr=document.createElement("tr");
+    for(const label of ["Benchmark", "MAE", "RMSE", "Bias", "Metro-origins"]) {const th=document.createElement("th");th.textContent=label;tr.appendChild(th);}
+    const thead=document.createElement("thead");thead.appendChild(tr);table.appendChild(thead);
+    const tbody=document.createElement("tbody");
+    for(const m of ev.metrics) {const row=document.createElement("tr");for(const value of [m.name,m.maePp,m.rmsePp,m.biasPp,fmtInt(m.n)]) {const td=document.createElement("td");td.textContent=value;row.appendChild(td);}tbody.appendChild(row);}
+    table.appendChild(tbody);const scroll=document.createElement("div");scroll.style.overflowX="auto";scroll.appendChild(table);details.appendChild(scroll);
+    para(details, ev.limitations);
+  } else para(details, "Historical evaluation has not yet been published for this snapshot.");
+  para(details, "Next priorities: restore income and housing-stock coverage; record source release dates and historical vintages; test mortgage rates, inventory changes and days on market; evaluate by date and metro against simple baselines before replacing weights. Permits measure authorizations, not delivered units or net absorption.");
+  box.appendChild(details);
+}
 function renderMeth() {
   const d = S.data, box = $("meth-body");
   box.replaceChildren();
@@ -1091,7 +1138,7 @@ function renderMeth() {
 
   head3(box, "How a metro is scored");
   para(box, "Every input is percentile-ranked across all " + d.coverage.metros + " metros before it is combined, so measures in different units — percent job growth, permits per capita, cents per kilowatt-hour — contribute on one comparable 0–100 scale and no single outlier dominates. A score of 80 means the metro sits in the 80th percentile for that asset class.");
-  para(box, "Income-producing classes are scored on net absorption: demand growth minus supply pressure, where supply pressure is permits in that structure type measured against the existing stock of the same type. A metro adding jobs while builders flood it is not the same investment as one adding jobs with nothing in the pipeline.");
+  para(box, "Income-producing classes are scored on demand and supply proxies, not measured net absorption, where supply pressure is permits in that structure type measured against the existing stock of the same type. A metro adding jobs while builders flood it is not the same investment as one adding jobs with nothing in the pipeline.");
   para(box, "Land and development flips that sign. For a developer, heavy permitting and a permissive entitlement climate are the product rather than the risk, so the land class rewards exactly the supply signal that penalises apartment owners.");
   para(box, "The headline 12-month forecast blends price momentum from Zillow's modeled index and FHFA's repeat-sales index, then tilts up for above-median population and job growth and rent yield, and down for stretched price-to-income, high unemployment, permit oversupply and political risk. It is a transparent weighted model, not a trained machine-learning predictor.");
 
