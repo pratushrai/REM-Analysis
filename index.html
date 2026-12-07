@@ -171,7 +171,7 @@ button:focus-visible,input:focus-visible,select:focus-visible {outline:3px solid
     <h1>REM <span style="font-weight:400;color:var(--text-2)">/ Real Estate Markets</span></h1>
     <div class="top-meta">
       <span id="live-state"><span class="pulse"></span><span id="live-text">loading…</span></span>
-      <span id="refresh-count" title="The page re-checks for a fresh model run every 15 minutes; the model is recomputed daily."></span>
+      <span id="refresh-count" title="The page re-checks for a fresh model run once every 24 hours; the model is recomputed daily."></span>
       <button class="ghost" id="theme-btn" type="button">Theme: auto</button>
     </div>
   </header>
@@ -402,7 +402,7 @@ function showTT(x, y, title, rows) {
 }
 const hideTT = () => { tt.style.display = "none"; };
 
-const CHECK_MS = 15*60*1000, FIRSTRUN_MS = 60*1000;
+const CHECK_MS = 24*60*60*1000, FIRSTRUN_MS = 60*1000;
 async function loadData(initial) {
   const dash = $("dash");
   if (!initial) dash.classList.add("loading-dim");
@@ -450,11 +450,11 @@ setInterval(() => {
   if (S.nextCheck == null) return;
   const left = S.nextCheck - Date.now();
   if (left <= 0) { S.nextCheck = null; loadData(false); return; }
-  const m = Math.floor(left/60000), s = Math.floor(left%60000/1000);
-  $("refresh-count").textContent = "next data check " + (m > 0 ? m + "m " : "") + s + "s";
+  const h = Math.floor(left/3600000), m = Math.floor(left%3600000/60000), s = Math.floor(left%60000/1000);
+  $("refresh-count").textContent = "daily data check in " + (h > 0 ? h + "h " : "") + (m > 0 ? m + "m " : "") + s + "s";
 }, 1000);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && S.nextCheck && S.nextCheck - Date.now() > CHECK_MS) loadData(false);
+  if (!document.hidden && S.nextCheck && S.nextCheck <= Date.now()) loadData(false);
 });
 
 function buildAssetChips() {

@@ -114,7 +114,7 @@ the dashboard rather than failing the run.
 
 `.github/workflows/refresh-real-estate-data.yml` runs daily at 10:23 UTC (and
 on demand via *Run workflow*), rebuilds `data/market-data.json` and commits it.
-The page itself re-checks for a newer model run every 15 minutes.
+The page itself re-checks for a newer model run every 24 hours.
 
 ## Caveats
 
@@ -182,6 +182,6 @@ GitHub Pages deploys only `index.html` and `data/market-data.json`, using
 `.github/workflows/deploy-pages.yml`. Source changes deploy on push to main.
 Successful runs of the daily data refresh trigger a deployment too, including
 refreshes committed by the GitHub Actions bot. Manual deployment is available
-through Run workflow. The dashboard checks for new data every 15 minutes.
+through Run workflow. The dashboard checks for new data every 24 hours.
 
 The earlier ChatGPT Site remains available as an alternate address.
