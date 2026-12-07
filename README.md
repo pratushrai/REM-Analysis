@@ -3,7 +3,7 @@
 A self-refreshing dashboard that scores every US metro on growth, affordability
 and eleven separate **asset classes**, to surface where capital is most
 effectively deployed. Live page:
-`https://rem.basic-bread-9945.chatgpt.site`
+`https://pratushrai.github.io/REM-Analysis/`
 
 ## What it answers
 
@@ -177,7 +177,11 @@ Method references: [time-ordered validation](https://scikit-learn.org/stable/mod
 
 ## Hosting
 
-The public Site reads the latest JSON from this repository every 15 minutes,
-with a bundled snapshot if GitHub cannot be reached. A stale-build warning
-appears after two days. Dashboard source changes require a Site redeployment;
-daily data updates do not. The old GitHub Pages address is not managed here.
+The primary dashboard is https://pratushrai.github.io/REM-Analysis/.
+GitHub Pages deploys only `index.html` and `data/market-data.json`, using
+`.github/workflows/deploy-pages.yml`. Source changes deploy on push to main.
+Successful runs of the daily data refresh trigger a deployment too, including
+refreshes committed by the GitHub Actions bot. Manual deployment is available
+through Run workflow. The dashboard checks for new data every 15 minutes.
+
+The earlier ChatGPT Site remains available as an alternate address.

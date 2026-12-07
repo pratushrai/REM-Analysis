@@ -1,0 +1,51 @@
+name: Deploy dashboard to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - data/market-data.json
+      - .github/workflows/deploy-pages.yml
+  workflow_run:
+    workflows: [Refresh real estate market data]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # Refresh commits occur after the triggering workflow's original SHA.
+          ref: main
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - name: Prepare dashboard files
+        run: |
+          mkdir -p _site/data
+          cp index.html _site/index.html
+          cp data/market-data.json _site/data/market-data.json
+          touch _site/.nojekyll
+          python -c 'import json; d=json.load(open("_site/data/market-data.json")); assert d["metros"] and d["generatedAt"]'
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - name: Publish dashboard
+        id: deployment
+        uses: actions/deploy-pages@v4
